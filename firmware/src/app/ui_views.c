@@ -224,20 +224,26 @@ static const char *const SS_NAME[NSS] = {"TITLE", "AUTHOR", "REGION", "CHIP", "F
 static int ss_char;                            /* the title's character the knob changes */
 static const char CHARSET[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?.#&'+*/:()";
 
-static void text_edit(char *s, int max, int32_t d)
+/* s (max bytes, with its 0) gets the character at *cur turned d places through CHARSET */
+static void text_edit(char *s, int max, int *cur, int32_t d)
 {
-    int i, k = 0, n = (int)sizeof CHARSET - 1;
-    if (ss_char >= max - 1)
-        ss_char = max - 2;
-    for (i = 0; i < ss_char; i++)              /* the string reaches the cursor */
+    int i, k = 0, n = (int)sizeof CHARSET - 1, c;
+    if (*cur >= max - 1)
+        *cur = max - 2;
+    if (*cur < 0)
+        *cur = 0;
+    c = *cur;
+    s[max - 1] = 0;
+    for (i = 0; i < c; i++)                    /* the string reaches the cursor */
         if (!s[i])
             s[i] = ' ', s[i + 1] = 0;
     for (i = 0; i < n; i++)
-        if (CHARSET[i] == s[ss_char])
+        if (CHARSET[i] == s[c])
             k = i;
-    s[ss_char] = CHARSET[wrapi(k + d, n)];
-    if (!s[ss_char + 1] && s[ss_char] == ' ')
-        s[ss_char] = 0;
+    s[c] = CHARSET[wrapi(k + d, n)];
+    if (!s[c + 1] && s[c] == ' ')              /* trailing spaces go */
+        for (i = c; i >= 0 && s[i] == ' '; i--)
+            s[i] = 0;
     ui.dirty = 1;
 }
 
@@ -281,8 +287,8 @@ static void ss_change(int row, int32_t d)
 {
     int reset = 0;
     switch (row) {
-    case SS_TITLE: text_edit(song.title, sizeof song.title, d); return;
-    case SS_AUTHOR: text_edit(song.author, sizeof song.author, d); return;
+    case SS_TITLE: text_edit(song.title, sizeof song.title, &ss_char, d); return;
+    case SS_AUTHOR: text_edit(song.author, sizeof song.author, &ss_char, d); return;
     case SS_REGION: song.region ^= 1u; reset = 1; break;
     case SS_CHIP: song.chip ^= 1u; reset = 1; break;
     case SS_FILTER: song.filter = (uint8_t)wrapi(song.filter + d, 3); reset = 1; break;
@@ -468,6 +474,12 @@ static macro_t *cur_macro(void) { return &cur_ins()->mac[ui.i_mac]; }
 static int mac_lo(int m) { return m == MAC_VOL ? 0 : m == MAC_ARP ? -48 : m == MAC_PITCH ? -64 : 0; }
 static int mac_hi(int m) { return m == MAC_VOL ? 15 : m == MAC_ARP ? 48 : m == MAC_PITCH ? 63 : 7; }
 
+static void name_row(void)                     /* SELECT turned up from the top: the NAME row */
+{
+    ui.i_name = 1;
+    ui.i_char = 0;
+}
+
 static void ins_input(void)
 {
     ins_t *in = cur_ins();
@@ -477,10 +489,29 @@ static void ins_input(void)
         audition_end();
         ui.ins = (uint8_t)clampi(ui.ins + d, 0, MAX_INS - 3);
         in = cur_ins();
+        ui.i_char = 0;
     }
     if (pressed(B_SEL)) {
+        ui.i_name = 0;
         go(V_LIB);
         return;
+    }
+    if (in->type == INS_EMPTY)
+        ui.i_name = 0;
+    if (ui.i_name) {                           /* the NAME row, over the pages: SELECT up reached it */
+        if (pressed(B_EDIT) || pressed(B_ENV) || pressed(B_LFO) || pressed(B_FX)) {
+            ui.i_name = 0;                     /* a page's button: back to it (the press goes on) */
+        } else {
+            if (enc(EN_SELECT) > 0)
+                ui.i_name = 0;
+            if ((d = enc(EN_ALGO)) != 0)
+                ui.i_char = clampi(ui.i_char + (d > 0 ? 1 : -1), 0, (int)sizeof in->name - 2);
+            if ((d = enc(EN_K1)) != 0)
+                text_edit(in->name, (int)sizeof in->name, &ui.i_char, d > 0 ? 1 : -1);
+            for (k = EN_K2; k <= EN_K4; k++)   /* unused here: not saved up for the page */
+                (void)enc(k);
+            return;
+        }
     }
     if (in->type == INS_FM) {
         if (pressed(B_EDIT))
@@ -499,8 +530,12 @@ static void ins_input(void)
         }
         if (ui.i_page == PG_TONE || ui.i_page == PG_ENV) {
             int nr = ui.i_page == PG_TONE ? NTONE : NENV;
-            if ((d = enc(EN_SELECT)) != 0)
-                ui.i_row = clampi(ui.i_row + d, 0, nr - 1);
+            if ((d = enc(EN_SELECT)) != 0) {
+                if (d < 0 && ui.i_row == 0)
+                    name_row();
+                else
+                    ui.i_row = clampi(ui.i_row + d, 0, nr - 1);
+            }
             for (k = 0; k < 4; k++)
                 if ((d = enc(EN_K1 + k)) != 0) {
                     uint8_t *f = op_field(&in->u.fm.op[k], ui.i_page, ui.i_row);
@@ -513,6 +548,8 @@ static void ins_input(void)
                     ins_changed(ui.ins);
                 }
         } else if (ui.i_page == PG_LFO) {
+            if (enc(EN_SELECT) < 0)
+                name_row();
             if ((d = enc(EN_K1)) != 0) {
                 int v = song.lfo & 8u ? (song.lfo & 7) + 1 : 0;
                 v = clampi(v + d, 0, 8);
@@ -540,6 +577,8 @@ static void ins_input(void)
         ui.i_page = PG_MAC;
     } else if (in->type == INS_DAC) {
         dac_ins_t *dc = &in->u.dac;
+        if (enc(EN_SELECT) < 0)
+            name_row();
         if ((d = enc(EN_K1)) != 0 && bank_n)
             dc->sample = (uint8_t)clampi(dc->sample + d, 0, (int)bank_n - 1), ins_changed(ui.ins);
         if ((d = enc(EN_K2)) != 0)
@@ -554,8 +593,12 @@ static void ins_input(void)
     }
     if (ui.i_page == PG_MAC) {
         macro_t *m = cur_macro();
-        if ((d = enc(EN_SELECT)) != 0)
-            ui.i_step = clampi(ui.i_step + d, 0, MACRO_LEN - 1);
+        if ((d = enc(EN_SELECT)) != 0) {
+            if (d < 0 && ui.i_step == 0)
+                name_row();
+            else
+                ui.i_step = clampi(ui.i_step + d, 0, MACRO_LEN - 1);
+        }
         if ((d = enc(EN_K1)) != 0) {
             if (ui.i_step >= m->len) {         /* writing past the end makes it longer */
                 int s;
@@ -649,19 +692,48 @@ static void env_draw(const fm_op_t *o, int32_t x, int32_t y, int32_t w, int32_t 
     cv_line(x + a + d1 + ss, sl + d2, x + w - 1, y + h - 1, c);
 }
 
+static void ins_body_draw(void);
+
 static void ins_draw(void)
 {
     ins_t *in = cur_ins();
     char b[32];
     static const char *const TYPE[4] = {"EMPTY", "FM", "PSG", "DAC"};
-    int i;
-    if (band_has(24, 20)) {                    /* which instrument */
-        rect(0, 24, 240, 20, th->panel);
+    if (band_has(24, 20)) {                    /* which instrument, and the NAME row */
+        rect(0, 24, 240, 20, ui.i_name ? th->sel : th->panel);
+        if (ui.i_name)
+            rect(0, 24, 3, 20, rainbow(ui.frame * 24u));
         hex2(b, ui.ins);
         text(4, 26, &FONT_B, b, th->hi);
         text(26, 28, &FONT_XS, TYPE[in->type & 3], th->acc);
-        text(52, 26, &FONT_B, in->name[0] ? in->name : "-", th->text);
+        text(52, 26, &FONT_B, in->name[0] || ui.i_name ? in->name : "-", ui.i_name ? th->hi : th->text);
+        if (ui.i_name) {                       /* the character being edited */
+            int c = ui.i_char, n = (int)str_len(in->name), w;
+            int32_t x;
+            str_cpy(b, in->name, sizeof b);
+            if (c < n) {
+                b[c] = 0;
+                x = 52 + text_w(&FONT_B, b);
+                b[0] = in->name[c], b[1] = 0;
+                w = text_w(&FONT_B, b);
+            } else {
+                w = text_w(&FONT_B, "A");
+                x = 52 + text_w(&FONT_B, in->name) + (c - n) * text_w(&FONT_B, " ");
+            }
+            rect(x, 41, w > 2 ? w : 6, 2, rainbow(ui.frame * 24u));
+            text_r(236, 28, &FONT_XS, "NAME", th->dim);
+        }
     }
+    ins_body_draw();
+    if (ui.i_name && in->type != INS_EMPTY)
+        footer("CHAR", "ALGO:POS", "", "SEL:BACK");
+}
+
+static void ins_body_draw(void)
+{
+    ins_t *in = cur_ins();
+    char b[32];
+    int i;
     if (in->type == INS_EMPTY) {
         text_c(120, 100, &FONT_B, "EMPTY INSTRUMENT", th->text);
         text_c(120, 124, &FONT_XS, "SEL: PICK ONE FROM THE LIBRARY", th->dim);

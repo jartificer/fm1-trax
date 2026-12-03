@@ -1,0 +1,76 @@
+# the instrument editor's NAME row: SELECT turned up from the top reaches it, ALGO moves the cursor,
+# KNOB 1 changes the character; a name survives a save and a reboot
+wait 300
+tap HOME
+tap EDIT
+expect view 4
+spin PRESET -100
+expect instype0 1
+expect namerow 0
+# the TONE page: the rows first, then the NAME row
+tap EDIT
+spin SELECT 2
+spin SELECT -10
+expect namerow 0
+spin SELECT -1
+expect namerow 1
+shot name_fm.png
+# ALGO moves the cursor (not the algorithm), past the end of the name: spaces up to it
+turn ALGO 16 30
+turn K1 2
+expect inschar0.13 66
+expect inschar0.14 0
+expect dirty 1
+# the knobs the NAME row does not use are not kept for the page
+spin K2 5
+spin K3 5
+# back to the space: the trailing spaces go
+turn K1 -2
+expect inschar0.13 0
+expect inschar0.12 !32
+expect namerow 1
+spin SELECT 1
+expect namerow 0
+expect page 0
+# again, and a page's button leaves it
+spin SELECT -1
+expect namerow 1
+tap ENV
+expect namerow 0
+expect page 1
+# a PSG instrument: from the first macro step; a DAC one: SELECT up anywhere
+spin PRESET 18
+expect instype18 2
+spin SELECT -1
+expect namerow 1
+turn ALGO 16 30
+turn K1 26 30
+expect inschar18.13 90
+shot name_psg.png
+spin SELECT 1
+spin PRESET -7
+expect instype11 3
+spin SELECT -1
+expect namerow 1
+turn ALGO 16 30
+turn K1 1
+expect inschar11.13 65
+shot name_dac.png
+# an empty instrument has no NAME row
+spin PRESET 100
+expect instype61 0
+expect namerow 0
+spin SELECT -1
+expect namerow 0
+# saved (to the song's slot), and back after a reboot
+tap GLO
+wait 200
+tap SAVE
+wait 200
+expect dirty 0
+reboot
+wait 300
+tap HOME
+expect inschar18.13 90
+expect inschar11.13 65
+expect inschar0.13 0

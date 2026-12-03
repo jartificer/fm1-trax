@@ -568,6 +568,13 @@ static int expect(const char *what, const char *val)
         got = ui.fxmode;
     else if (!strcmp(what, "page"))
         got = ui.i_page;
+    else if (!strcmp(what, "namerow"))              /* the instrument editor's NAME row is on */
+        got = ui.i_name;
+    else if (!strncmp(what, "inschar", 7)) {        /* inscharI.P: character P of instrument I's name */
+        const char *p = what + 7;
+        int i = atoi(p), c = atoi(strchr(p, '.') ? strchr(p, '.') + 1 : "0");
+        got = i >= 0 && i < MAX_INS && c >= 0 && c < (int)sizeof song.ins[0].name ? (uint8_t)song.ins[i].name[c] : -1;
+    }
     else if (!strncmp(what, "slotused", 8))         /* slotusedS: 0..255 */
         got = slot_info[atoi(what + 8)].used;
     else if (!strncmp(what, "note", 4) || !strncmp(what, "cins", 4) || !strncmp(what, "cvol", 4) ||
