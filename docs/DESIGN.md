@@ -265,6 +265,14 @@ PSG: a macro editor, a bar per step. ENV the volume macro, LFO arpeggio, FX pitc
 SELECT the step, KNOB 1 its value, KNOB 2 the length, KNOB 3 the loop, KNOB 4 the release.
 DAC: KNOB 1 the sample, 2 root note, 3 rate, 4 loop.
 
+### The instrument's name (FM, PSG, DAC)
+
+Above the pages, the header holds a **NAME** row: SELECT turned up from the first row (the first
+macro step; on the LFO page and for a DAC instrument, any turn up) reaches it. ALGORITHM moves the
+cursor, KNOB 1 changes the letter under it (A–Z, 0–9, space and `-!?.#&'+*/:()`), up to 14 letters.
+SELECT turned down, or a page's button, goes back to the page. The name is saved with the song; SAVE
+in the library stores it with the instrument.
+
 ### Stage view
 
 The eye-candy page, for playing a song to someone: a scope per channel, the YM2612's register map

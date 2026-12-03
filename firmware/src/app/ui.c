@@ -125,6 +125,8 @@ static struct {
     int o_ord, o_ch, song_row, setup_row;
     /* instrument editor */
     int i_page, i_row, i_step, i_mac;
+    uint8_t i_name;                            /* the NAME row: the knobs edit the instrument's name */
+    int i_char;                                /* its character the knob changes */
     /* library */
     int lib_src, lib_pos;
     /* songs */
